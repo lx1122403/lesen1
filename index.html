@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Persönliche Bibliothek</title>
+<style>
+  /* Grundlayout */
+  body { font-family:'Segoe UI', Tahoma, sans-serif; margin:0; padding:10px; background:#121212; color:#fff; transition: background 0.3s, color 0.3s; }
+  .light-mode { background:#f9f9f9; color:#111; }
+  .container { max-width:700px; margin:auto; }
+
+  /* Buttons & Inputs */
+  input, button, select, textarea { padding:10px; margin:5px 0; width:100%; box-sizing:border-box; border-radius:8px; border:none; }
+  input, textarea, select { color:#000; }
+  button { background:#1e88e5; color:#fff; font-weight:bold; cursor:pointer; transition:0.2s; }
+  button:hover { background:#1565c0; }
+
+  /* Dashboard */
+  .dashboard { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:15px; }
+  .dash-card { flex:1 1 45%; background:#1f1f1f; padding:15px; border-radius:12px; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,0.5); }
+  .dash-card p { margin:5px 0; }
+
+  /* Bücher */
+  .book { background:#1f1f1f; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.5); padding:15px; margin-bottom:15px; }
+  .book-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+  .book-header h3 { margin:0; font-size:1.2em; }
+  .favorite { color: gold; font-size:1.5em; cursor:pointer; }
+
+  .cover { max-width:100px; border-radius:8px; margin-top:10px; }
+
+  /* Fortschritt */
+  .progress-bar { background:#333; border-radius:10px; height:20px; margin-top:10px; overflow:hidden; }
+  .progress { height:100%; width:0%; background: linear-gradient(90deg,#1e88e5,#42a5f5); transition: width 0.5s; }
+
+  /* Buttons */
+  .buttons { display:flex; gap:5px; flex-wrap:wrap; margin-top:10px; }
+  .buttons button { flex:1; }
+
+  /* Notizen */
+  .note { display:inline-block; background:#2e2e2e; color:#fff; padding:5px 8px; border-radius:8px; font-size:0.85em; margin:3px; }
+  .delete-note { background:#e53935; padding:2px 5px; margin-left:5px; }
+
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📚 Persönliche Bibliothek</h1>
+
+  <div class="buttons">
+    <button onclick="toggleMode()">Dark/Light Mode</button>
+    <button onclick="exportData()">Export JSON</button>
+    <button onclick="importData()">Import JSON</button>
+  </div>
+
+  <h2>Dashboard</h2>
+  <div id="dashboard" class="dashboard"></div>
+
+  <h2>Buch hinzufügen</h2>
+  <input type="text" id="bookTitle" placeholder="Buchtitel">
+  <input type="text" id="bookAuthor" placeholder="Autor">
+  <input type="text" id="bookGenre" placeholder="Genre/Kategorie">
+  <input type="number" id="bookPages" placeholder="Gesamtseitenzahl">
+  <input type="text" id="bookCover" placeholder="Cover URL (optional)">
+  <button onclick="addBook()">Buch hinzufügen</button>
+
+  <h2>Suche Bücher/Notizen</h2>
+  <input type="text" id="searchQuery" placeholder="Suchbegriff" oninput="renderBooks()">
+
+  <h2>Meine Bücher</h2>
+  <div id="booksList"></div>
+</div>
+
+<script>
+let books = JSON.parse(localStorage.getItem('books') || '[]');
+let darkMode = true;
+
+function saveBooks(){ localStorage.setItem('books',JSON.stringify(books)); }
+
+function addBook(){
+  const title=document.getElementById('bookTitle').value.trim();
+  const author=document.getElementById('bookAuthor').value.trim();
+  const genre=document.getElementById('bookGenre').value.trim();
+  const totalPages=parseInt(document.getElementById('bookPages').value);
+  const cover=document.getElementById('bookCover').value.trim();
+  if(!title||!author||isNaN(totalPages)||totalPages<=0) return alert('Bitte Titel, Autor und gültige Seitenzahl eingeben!');
+  const book={title,author,genre,cover,totalPages,currentPage:0,notes:[],createdAt:Date.now(),favorite:false};
+  books.push(book);
+  saveBooks();
+  document.getElementById('bookTitle').value=''; document.getElementById('bookAuthor').value=''; document.getElementById('bookGenre').value=''; document.getElementById('bookPages').value=''; document.getElementById('bookCover').value='';
+  renderBooks();
+}
+
+function addNote(index){
+  const page=prompt("Auf welcher Seite ist die Notiz?");
+  const pageNum=parseInt(page);
+  if(!page||isNaN(pageNum)||pageNum<1||pageNum>books[index].totalPages) return alert('Ungültige Seitenzahl!');
+  const text=prompt("Deine Notiz:"); if(!text) return;
+  const tag=prompt("Kategorie/Tag für Notiz (optional):")||'';
+  books[index].notes.push({page:pageNum,text,tag});
+  books[index].notes.sort((a,b)=>a.page-b.page);
+  if(pageNum>books[index].currentPage) books[index].currentPage=pageNum;
+  saveBooks(); renderBooks();
+}
+
+function updateProgress(index){
+  const page=prompt(`Trage die aktuell gelesene Seite für "${books[index].title}" ein:`); const pageNum=parseInt(page);
+  if(!page||isNaN(pageNum)||pageNum<0||pageNum>books[index].totalPages) return alert('Ungültige Seitenzahl!');
+  books[index].currentPage=pageNum; saveBooks(); renderBooks();
+}
+
+function toggleFavorite(index){ books[index].favorite=!books[index].favorite; saveBooks(); renderBooks(); }
+function deleteBook(index){ if(confirm(`Buch "${books[index].title}" wirklich löschen?`)){ books.splice(index,1); saveBooks(); renderBooks(); } }
+function deleteNote(bookIndex,noteIndex){ if(confirm(`Notiz auf Seite ${books[bookIndex].notes[noteIndex].page} löschen?`)){ books[bookIndex].notes.splice(noteIndex,1); saveBooks(); renderBooks(); } }
+function toggleMode(){ darkMode=!darkMode; document.body.className=darkMode?'':'light-mode'; }
+function exportData(){ const dataStr=JSON.stringify(books,null,2); const blob=new Blob([dataStr],{type:"application/json"}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url;a.download='books.json';a.click(); }
+function importData(){ const input=document.createElement('input'); input.type='file'; input.accept='.json'; input.onchange=e=>{ const file=e.target.files[0]; const reader=new FileReader(); reader.onload=event=>{ try{ books=JSON.parse(event.target.result); saveBooks(); renderBooks(); }catch(err){ alert('Ungültige Datei'); } }; reader.readAsText(file); }; input.click(); }
+
+function renderDashboard(){
+  const dash=document.getElementById('dashboard'); const totalBooks=books.length;
+  if(totalBooks===0){ dash.innerHTML='Keine Bücher vorhanden.'; return; }
+  const totalPages=books.reduce((sum,b)=>sum+b.totalPages,0); const totalRead=books.reduce((sum,b)=>sum+b.currentPage,0);
+  const totalNotes=books.reduce((sum,b)=>sum+b.notes.length,0); const avgProgress=(totalRead/totalPages*100).toFixed(1);
+  const estimatedTime=totalRead*2;
+  dash.innerHTML=`
+    <div class="dash-card"><p>Bücher insgesamt</p><p><strong>${totalBooks}</strong></p></div>
+    <div class="dash-card"><p>Notizen insgesamt</p><p><strong>${totalNotes}</strong></p></div>
+    <div class="dash-card"><p>Geschätzte Lesezeit</p><p><strong>${estimatedTime} min</strong></p></div>
+    <div class="dash-card"><p>Gesamtfortschritt</p>
+      <div class="progress-bar"><div class="progress" style="width:${avgProgress}%"></div></div>
+      <p>${avgProgress}%</p>
+    </div>
+  `;
+}
+
+function renderBooks(){
+  renderDashboard(); const query=document.getElementById('searchQuery').value.toLowerCase(); const booksList=document.getElementById('booksList'); booksList.innerHTML='';
+  books.sort((a,b)=>b.createdAt-a.createdAt||b.favorite-b.favorite);
+  books.forEach((book,index)=>{
+    if(query && !(
+      book.title.toLowerCase().includes(query) ||
+      book.author.toLowerCase().includes(query) ||
+      book.genre.toLowerCase().includes(query) ||
+      book.notes.some(n=>n.text.toLowerCase().includes(query)||n.tag.toLowerCase().includes(query))
+    )) return;
+    const div=document.createElement('div'); div.className='book';
+    const progressPercent=Math.round((book.currentPage/book.totalPages)*100);
+    div.innerHTML=`
+      <div class="book-header"><h3>${book.title}</h3>${book.favorite?'<span class="favorite">★</span>':''}</div>
+      <p>Autor: ${book.author} | Genre: ${book.genre}</p>
+      ${book.cover?`<img src="${book.cover}" class="cover">`:''}
+      <p>Seite ${book.currentPage} von ${book.totalPages}</p>
+      <div class="progress-bar"><div class="progress" style="width:${progressPercent}%"></div></div>
+      <div class="buttons">
+        <button onclick="addNote(${index})">Notiz hinzufügen</button>
+        <button onclick="updateProgress(${index})">Fortschritt aktualisieren</button>
+        <button onclick="toggleFavorite(${index})">Favorit</button>
+        <button onclick="deleteBook(${index})">Buch löschen</button>
+      </div>
+    `;
+    book.notes.forEach((note,noteIndex)=>{
+      const noteDiv=document.createElement('span'); noteDiv.className='note';
+      noteDiv.innerHTML=`${note.text} (${note.tag} / Seite ${note.page}) <button class="delete-note" onclick="deleteNote(${index},${noteIndex})">X</button>`;
+      div.appendChild(noteDiv);
+    });
+    booksList.appendChild(div);
+  });
+}
+
+renderBooks();
+</script>
+</body>
+</html>
